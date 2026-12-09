@@ -14,12 +14,14 @@ import {
 } from '../types/microgrid';
 
 /**
- * 16S LiFePO4 Open Circuit Voltage curve lookup & smooth Hermite interpolation
- * Maps SoC (0.0 to 1.0) to pack OCV (48.0 V at 0% to 56.8 V at 100%)
+ * LiFePO4 Open Circuit Voltage curve lookup & smooth Hermite interpolation
+ * Maps SoC (0.0 to 1.0) to pack OCV scaled to selected nominal pack voltage:
+ * 12.8V (4S), 25.6V (8S), 38.4V (12S), or 51.2V (16S, default)
  */
-export function getLiFePO4_16S_OCV(soc: number): number {
+export function getLiFePO4_OCV(soc: number, v_nom: number = 51.2): number {
   const clampedSoC = Math.max(0.0, Math.min(1.0, soc));
-  
+  const scale = (v_nom > 0 ? v_nom : 51.2) / 51.2;
+
   // Empirical 16S LiFePO4 benchmark knots (Cell voltage * 16)
   // 0.00: 3.000V -> 48.00V
   // 0.05: 3.150V -> 50.40V
@@ -49,11 +51,16 @@ export function getLiFePO4_16S_OCV(soc: number): number {
       const u = (clampedSoC - k1.s) / (k2.s - k1.s);
       // Smooth cubic ease (Hermite s-curve)
       const smoothU = u * u * (3 - 2 * u);
-      return k1.v + smoothU * (k2.v - k1.v);
+      return (k1.v + smoothU * (k2.v - k1.v)) * scale;
     }
   }
 
-  return 56.80;
+  return 56.80 * scale;
+}
+
+/** Backwards-compatible alias for 16S (51.2V nominal) LiFePO4 OCV lookup */
+export function getLiFePO4_16S_OCV(soc: number): number {
+  return getLiFePO4_OCV(soc, 51.2);
 }
 
 /**
@@ -65,19 +72,21 @@ export function calculateLoadedBusVoltage(
   v_oc: number,
   p_bess_dis_kw: number,
   p_bess_chg_kw: number,
-  r_internal_ohm: number
+  r_internal_ohm: number,
+  v_nom: number = 51.2
 ): number {
   // P_bess_net > 0 when discharging (supplying current to bus) -> V_bus < V_oc
   // P_bess_net < 0 when charging (drawing current from bus) -> V_bus > V_oc
   const p_bess_net_kw = p_bess_dis_kw - p_bess_chg_kw;
   const p_bess_net_w = p_bess_net_kw * 1000.0;
+  const scale = (v_nom > 0 ? v_nom : 51.2) / 51.2;
 
   // Discriminant: b^2 - 4ac = V_oc^2 - 4 * (p_bess_net_w * r_internal_ohm)
   const disc = v_oc * v_oc - 4.0 * (p_bess_net_w * r_internal_ohm);
   if (disc >= 0) {
     const v_bus = (v_oc + Math.sqrt(disc)) / 2.0;
-    // Physical safeguard clamp (40V to 62V for 48V nominal systems)
-    return Math.max(40.0, Math.min(62.0, v_bus));
+    // Physical safeguard clamp scaled to nominal battery voltage (40V-62V at 51.2V)
+    return Math.max(40.0 * scale, Math.min(62.0 * scale, v_bus));
   }
   return v_oc; // fallback
 }
@@ -353,8 +362,8 @@ export function runSimulation(
   let peak_tank_p = calculateH2TankPressure(m_h2_tank_kg, params.tank_volume_m3, inputs[0].t_amb_c);
   let min_tank_p = peak_tank_p;
 
-  let v_bus_min = 60.0;
-  let v_bus_max = 40.0;
+  let v_bus_min = Infinity;
+  let v_bus_max = 0.0;
   let v_bus_sum = 0.0;
   let i_pv_peak = 0.0;
   let i_load_peak = 0.0;
@@ -616,8 +625,9 @@ export function runSimulation(
     const p_tank_bar = calculateH2TankPressure(m_h2_tank_kg, params.tank_volume_m3, T_amb);
 
     // 4. Electrical Bus & Branch Currents Approximation
-    const v_oc_bess = getLiFePO4_16S_OCV(soc);
-    const v_bus = calculateLoadedBusVoltage(v_oc_bess, P_bess_dis, P_bess_chg, r_internal_ohm);
+    const bessVNom = params.bess_v_nom || 51.2;
+    const v_oc_bess = getLiFePO4_OCV(soc, bessVNom);
+    const v_bus = calculateLoadedBusVoltage(v_oc_bess, P_bess_dis, P_bess_chg, r_internal_ohm, bessVNom);
 
     // Branch currents in Amperes: I = P [W] / V_bus [V]
     const i_pv = (P_pv_bus * 1000.0) / v_bus;

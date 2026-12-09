@@ -373,7 +373,9 @@ export const ParameterMatrixSidebar: React.FC<Props> = ({
           >
             <div className="flex items-center gap-1.5">
               <Battery className="w-3.5 h-3.5" />
-              <span className="text-[11px] uppercase tracking-wide">2. 16S LiFePO4 BESS</span>
+              <span className="text-[11px] uppercase tracking-wide">
+                2. {Math.round((params.bess_v_nom || 51.2) / 3.2)}S LiFePO4 BESS ({(params.bess_v_nom || 51.2)}V)
+              </span>
             </div>
             {collapsedSections.bess ? (
               <ChevronRight className="w-3.5 h-3.5" />
@@ -383,6 +385,36 @@ export const ParameterMatrixSidebar: React.FC<Props> = ({
           </button>
           {!collapsedSections.bess && (
             <div className="p-2.5 space-y-2 text-slate-300">
+              {/* Battery Nominal Voltage Selector: 12.8V / 25.6V / 38.4V / 51.2V */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] text-slate-400">V_bess_nom [V DC]:</span>
+                  <span className="text-[10px] text-emerald-400 font-bold">
+                    {Math.round((params.bess_v_nom || 51.2) / 3.2)}S Pack
+                  </span>
+                </div>
+                <div className="grid grid-cols-4 gap-1 bg-[#070b13] p-0.5 rounded border border-slate-700/80">
+                  {[12.8, 25.6, 38.4, 51.2].map((vOpt) => {
+                    const isSelected = Math.abs((params.bess_v_nom || 51.2) - vOpt) < 0.1;
+                    return (
+                      <button
+                        key={vOpt}
+                        type="button"
+                        onClick={() => updateNumeric('bess_v_nom', vOpt)}
+                        className={`py-1 rounded text-[10px] font-mono font-bold transition ${
+                          isSelected
+                            ? 'bg-emerald-600 text-white shadow'
+                            : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/70'
+                        }`}
+                        title={`${Math.round(vOpt / 3.2)}S LiFePO4 (${vOpt} V nominal)`}
+                      >
+                        {vOpt}V
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="flex items-center justify-between">
                 <span className="text-[11px] text-slate-400">E_bess_cap [kWh]:</span>
                 <input
@@ -395,7 +427,7 @@ export const ParameterMatrixSidebar: React.FC<Props> = ({
                 />
               </div>
               <div className="text-[10px] text-slate-500 text-right">
-                ≈ {Math.round((params.bess_cap_kwh * 1000) / 51.2)} Ah @ 51.2V
+                ≈ {Math.round((params.bess_cap_kwh * 1000) / (params.bess_v_nom || 51.2))} Ah @ {(params.bess_v_nom || 51.2)}V
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-[11px] text-slate-400">P_chg_max [kW]:</span>

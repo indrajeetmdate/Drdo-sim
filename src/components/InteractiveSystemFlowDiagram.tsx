@@ -1419,7 +1419,7 @@ export const InteractiveSystemFlowDiagram: React.FC<Props> = ({
               />
               <line x1="10" y1="20" x2="730" y2="20" stroke="#713f12" strokeWidth="1" strokeDasharray="6 3" />
               <text x="370" y="17" fill="#451a03" fontSize="12" fontWeight="bold" fontFamily="monospace" textAnchor="middle">
-                COMMON 48 V DC BUSBAR SYSTEM (48.0 V to 56.8 V DC)
+                COMMON {((params.bess_v_nom || 51.2) === 12.8 ? '12 V' : (params.bess_v_nom || 51.2) === 25.6 ? '24 V' : (params.bess_v_nom || 51.2) === 38.4 ? '36 V' : '48 V')} DC BUSBAR ({(48.0 * ((params.bess_v_nom || 51.2) / 51.2)).toFixed(1)} V to {(56.8 * ((params.bess_v_nom || 51.2) / 51.2)).toFixed(1)} V DC)
               </text>
               <text x="370" y="32" fill="#713f12" fontSize="11" fontWeight="bold" fontFamily="monospace" textAnchor="middle">
                 V_BUS: {v_bus.toFixed(2)} V DC | KCL RESIDUAL: {activeStep.kcl_residual_a.toFixed(3)} A
@@ -1518,7 +1518,7 @@ export const InteractiveSystemFlowDiagram: React.FC<Props> = ({
                 />
                 <rect x="0" y="0" width="125" height="24" rx="6" fill="#064e3b" />
                 <text x="62.5" y="16" fill="#ecfdf5" fontSize="9.5" fontWeight="bold" fontFamily="monospace" textAnchor="middle">
-                  16S LiFePO4 BESS
+                  {Math.round((params.bess_v_nom || 51.2) / 3.2)}S LiFePO4 ({(params.bess_v_nom || 51.2)}V)
                 </text>
                 <Battery className="text-emerald-400" x="8" y="32" width="16" height="16" />
                 <text x="28" y="44" fill="#a7f3d0" fontSize="10" fontWeight="bold" fontFamily="monospace">

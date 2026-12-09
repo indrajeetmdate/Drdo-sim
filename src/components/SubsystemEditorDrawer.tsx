@@ -469,12 +469,38 @@ export const SubsystemEditorDrawer: React.FC<Props> = ({
                 BESS Pack Dimensions
               </span>
 
+              {/* Nominal Voltage */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-300">Pack Voltage (V_nom):</span>
+                  <span className="text-emerald-400 font-bold text-xs">
+                    {(params.bess_v_nom || 51.2)} V ({Math.round((params.bess_v_nom || 51.2) / 3.2)}S)
+                  </span>
+                </div>
+                <div className="grid grid-cols-4 gap-1 bg-[#070b13] p-0.5 rounded border border-slate-700">
+                  {[12.8, 25.6, 38.4, 51.2].map((vOpt) => (
+                    <button
+                      key={vOpt}
+                      type="button"
+                      onClick={() => updateNumeric('bess_v_nom', vOpt)}
+                      className={`py-1 rounded text-[10px] font-mono font-bold transition ${
+                        Math.abs((params.bess_v_nom || 51.2) - vOpt) < 0.1
+                          ? 'bg-emerald-600 text-white'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {vOpt}V
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* Nominal Capacity */}
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
                   <span className="text-slate-300">Capacity (kWh / Ah):</span>
                   <span className="text-emerald-400 font-bold text-sm">
-                    {params.bess_cap_kwh.toFixed(2)} kWh ({Math.round((params.bess_cap_kwh * 1000) / 51.2)} Ah)
+                    {params.bess_cap_kwh.toFixed(2)} kWh ({Math.round((params.bess_cap_kwh * 1000) / (params.bess_v_nom || 51.2))} Ah)
                   </span>
                 </div>
                 <input

@@ -63,11 +63,11 @@ export function solveMicrogridComponentSizes(
   const minCapByRate = (peakLoadKw / 0.5); // Max 0.5C discharge
   bessCapacityKwh = Math.max(bessCapacityKwh, minCapByRate);
 
-  // Round to realistic standard 16S battery module increments
-  // (e.g. 5.12 kWh 100Ah modules or 15.36 kWh 300Ah packs)
+  // Round to realistic standard battery module increments
+  const bessVNom = currentParams.bess_v_nom || 51.2;
   const moduleStepKwh = isScale10 ? 0.512 : 5.12;
   bessCapacityKwh = Math.ceil(bessCapacityKwh / moduleStepKwh) * moduleStepKwh;
-  const bessCapacityAh = (bessCapacityKwh * 1000.0) / 51.2;
+  const bessCapacityAh = (bessCapacityKwh * 1000.0) / bessVNom;
 
   // Bidirectional DC-DC Converter rating: Peak load * 1.25 safety factor
   let bessDcdcKw = Math.ceil((peakLoadKw * 1.25) * 10) / 10;
@@ -151,7 +151,7 @@ export function solveMicrogridComponentSizes(
     di_water_tank_l: diWaterTankL,
     explanation: {
       pv: `Sized for ${pvPeakKw} kWp to fully replenish BESS DoD by ${targets.target_full_charge_hour.toFixed(2)}h and yield ${targetH2Kg.toFixed(2)} kg/day H2 in the afternoon.`,
-      bess: `Sized for ${bessCapacityKwh} kWh (${Math.round(bessCapacityAh)} Ah @ 51.2V) to guarantee ${targets.target_autonomy_nights} night(s) autonomy at max ${targets.max_allowable_dod_percent}% DoD.`,
+      bess: `Sized for ${bessCapacityKwh} kWh (${Math.round(bessCapacityAh)} Ah @ ${bessVNom}V) to guarantee ${targets.target_autonomy_nights} night(s) autonomy at max ${targets.max_allowable_dod_percent}% DoD.`,
       elec: `Sized for ${elecRatedKw} kW to capture peak afternoon solar surplus and synthesize required H2 without thermal throttling.`,
       fc: `Sized for ${fcRatedKw} kW to cover 100% of peak evening demand (${peakLoadKw.toFixed(2)} kW) during extended overcast periods.`,
       tank: `Sized for ${tankVolumeL} L (${(tankVolumeL / 1000).toFixed(3)} m³) at ${pRatingBar} bar to store ${storageH2Kg.toFixed(2)} kg H2 (4-day strategic buffer).`,

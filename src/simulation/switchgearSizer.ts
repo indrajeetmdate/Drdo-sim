@@ -187,9 +187,9 @@ export function generateSwitchgearAndBom(
       totalCostUsd: isScale10 ? 250 : 850,
     },
     {
-      item: '16S LiFePO4 Battery Pack',
+      item: `${Math.round((params.bess_v_nom || 51.2) / 3.2)}S LiFePO4 Battery Pack`,
       subsystem: 'BESS Storage',
-      specs: `${params.bess_cap_kwh.toFixed(1)} kWh (${Math.round((params.bess_cap_kwh * 1000) / 51.2)} Ah @ 51.2V), Grade-A Prismatic Cells, 6000 cycles`,
+      specs: `${params.bess_cap_kwh.toFixed(1)} kWh (${Math.round((params.bess_cap_kwh * 1000) / (params.bess_v_nom || 51.2))} Ah @ ${(params.bess_v_nom || 51.2)}V), Grade-A Prismatic Cells, 6000 cycles`,
       qty: 1,
       unit: 'pack',
       unitCostUsd: Math.round(params.bess_cap_kwh * 180),

@@ -16,6 +16,7 @@ export interface SystemParameters {
   eta_wiring: number;         // Wiring and mismatch efficiency (default 0.98)
 
   // 2. Battery Energy Storage System (BESS) Branch
+  bess_v_nom?: number;        // Nominal pack voltage: 12.8 (4S), 25.6 (8S), 38.4 (12S), or 51.2 (16S, default)
   bess_cap_kwh: number;       // Nominal capacity (e.g. 30.72 kWh / 600Ah at 51.2V in 1:1; 3.07 kWh in 1:10)
   bess_chg_max_kw: number;    // Max continuous charge power (e.g. 6.0 kW in 1:1, 0.6 kW in 1:10)
   bess_dis_max_kw: number;    // Max continuous discharge power (e.g. 8.0 kW in 1:1, 0.8 kW in 1:10)

@@ -19,6 +19,7 @@ export const DEFAULT_PARAMETERS_1_TO_1: SystemParameters = {
   eta_wiring: 0.98,          // 98% wiring efficiency
 
   // LiFePO4 BESS Branch
+  bess_v_nom: 51.2,          // 16S LiFePO4 nominal voltage (12.8, 25.6, 38.4, or 51.2 V)
   bess_cap_kwh: 30.72,       // 30.72 kWh (600 Ah @ 51.2V nominal, 16S pack)
   bess_chg_max_kw: 6.0,      // ~0.2C continuous charge rate
   bess_dis_max_kw: 8.0,      // ~0.26C continuous discharge rate
@@ -77,6 +78,7 @@ export const DEFAULT_PARAMETERS_1_TO_10: SystemParameters = {
   eta_mppt: 0.98,
   eta_wiring: 0.98,
 
+  bess_v_nom: 51.2,
   bess_cap_kwh: 3.072,       // 60 Ah @ 51.2V
   bess_chg_max_kw: 0.6,
   bess_dis_max_kw: 0.8,
