@@ -25,6 +25,7 @@ import {
   calculateH2TankMaxCapacity,
   calculateH2TankPressure,
   calculateH2TankVolumeForMass,
+  getDcBusSpec,
   TANK_PRESSURE_PRESETS,
 } from '../simulation/simulationEngine';
 import { CsvLoadProfileImporter } from './CsvLoadProfileImporter';
@@ -117,9 +118,9 @@ export const SubsystemEditorDrawer: React.FC<Props> = ({
           <div>
             <h3 className="font-bold uppercase tracking-wider text-slate-100 text-[11px]">
               {subsystem === 'pv' && 'Solar PV Array'}
-              {subsystem === 'mppt' && 'MPPT DC-DC Converter'}
-              {subsystem === 'busbar' && '48V DC Common Busbar'}
-              {subsystem === 'bess' && 'BESS 16S LiFePO4 & BiDir'}
+              {subsystem === 'mppt' && `MPPT DC-DC Converter (${getDcBusSpec(params.bess_v_nom).pvStringNominalV}V → ${getDcBusSpec(params.bess_v_nom).busNominalLabel})`}
+              {subsystem === 'busbar' && `${getDcBusSpec(params.bess_v_nom).busNominalLabel} DC Common Busbar`}
+              {subsystem === 'bess' && `BESS ${getDcBusSpec(params.bess_v_nom).seriesCells}S LiFePO4 (${getDcBusSpec(params.bess_v_nom).bessVNom}V) & BiDir`}
               {subsystem === 'elec' && 'PEM Electrolyzer Subsystem'}
               {subsystem === 'tank' && 'H₂ Storage Vessel (Pressure Adjust)'}
               {subsystem === 'fc' && 'PEM Fuel Cell Subsystem'}
@@ -363,7 +364,9 @@ export const SubsystemEditorDrawer: React.FC<Props> = ({
           <div className="space-y-3.5">
             <div className="bg-[#161a29] p-3 rounded border border-yellow-500/40 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-yellow-400 font-bold text-[11px]">48V DC BUSBAR METRICS</span>
+                <span className="text-yellow-400 font-bold text-[11px]">
+                  {getDcBusSpec(params.bess_v_nom).busNominalLabel} DC BUSBAR METRICS
+                </span>
                 <span className="px-1.5 py-0.5 rounded bg-yellow-950/80 text-yellow-300 text-[10px] border border-yellow-700/60 font-bold">
                   KCL BALANCED
                 </span>
@@ -372,13 +375,13 @@ export const SubsystemEditorDrawer: React.FC<Props> = ({
                 <div className="flex justify-between">
                   <span className="text-slate-400">Loaded Bus Voltage:</span>
                   <span className="text-yellow-400 font-bold text-sm">
-                    {currentStep ? currentStep.v_bus_v.toFixed(2) : '48.00'} V DC
+                    {currentStep ? currentStep.v_bus_v.toFixed(2) : getDcBusSpec(params.bess_v_nom).busMinV.toFixed(2)} V DC
                   </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-400">LiFePO4 Open Circuit:</span>
                   <span className="text-emerald-400 font-bold">
-                    {currentStep ? currentStep.v_oc_bess_v.toFixed(2) : '51.20'} V DC
+                    {currentStep ? currentStep.v_oc_bess_v.toFixed(2) : getDcBusSpec(params.bess_v_nom).bessVNom.toFixed(2)} V DC
                   </span>
                 </div>
                 <div className="flex justify-between">

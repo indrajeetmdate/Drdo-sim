@@ -46,6 +46,7 @@ import {
   calculateH2TankMaxCapacity,
   calculateH2TankPressure,
   calculateH2TankVolumeForMass,
+  getDcBusSpec,
   inferDtHoursFromSteps,
   TANK_PRESSURE_PRESETS,
 } from '../simulation/simulationEngine';
@@ -191,19 +192,21 @@ export const InteractiveSystemFlowDiagram: React.FC<Props> = ({
   const bessIsDischarging = p_bess_dis_w > 0;
   const i_bess_abs_a = Math.abs(activeStep.i_bess_a);
 
+  const dcBusSpec = getDcBusSpec(params.bess_v_nom);
+
   const p_elec_w = Math.round(activeStep.p_elec_bus_kw * 1000);
   const i_elec_a = activeStep.i_elec_a;
   const elecIsActive = p_elec_w > 0;
-  // Step-down low-V side of electrolyzer (approx 20V DC)
-  const v_elec_stack = 20.0;
+  // Step-down low-V side of electrolyzer scaled with DC bus voltage
+  const v_elec_stack = dcBusSpec.elecStackV;
   const p_elec_stack_w = Math.round(p_elec_w * params.eta_elec_dcdc);
   const i_elec_stack_a = elecIsActive ? (p_elec_stack_w / v_elec_stack).toFixed(1) : '0.0';
 
   const p_fc_w = Math.round(activeStep.p_fc_bus_kw * 1000);
   const i_fc_a = activeStep.i_fc_a;
   const fcIsActive = p_fc_w > 0;
-  // Step-up stack side (approx 28V DC)
-  const v_fc_stack = 28.0;
+  // Step-up stack side scaled with DC bus voltage
+  const v_fc_stack = dcBusSpec.fcStackV;
   const p_fc_stack_w = fcIsActive ? Math.round(p_fc_w / params.eta_fc_dcdc) : 0;
   const i_fc_stack_a = fcIsActive ? (p_fc_stack_w / v_fc_stack).toFixed(1) : '0.0';
 
@@ -1260,7 +1263,7 @@ export const InteractiveSystemFlowDiagram: React.FC<Props> = ({
                     STACK LOW-V BUS [DC]
                   </text>
                   <text x="65" y="19" fill="#22d3ee" fontSize="8" fontWeight="bold" fontFamily="monospace" textAnchor="middle">
-                    20V DC | {i_elec_stack_a}A | {p_elec_stack_w}W
+                    {v_elec_stack}V DC | {i_elec_stack_a}A | {p_elec_stack_w}W
                   </text>
                 </g>
 
@@ -1294,7 +1297,7 @@ export const InteractiveSystemFlowDiagram: React.FC<Props> = ({
                     {isFcEffective ? 'FC STACK OUTPUT [DC]' : isBypassActive ? 'FC STACK [BYPASSED]' : 'FC STACK [DISABLED]'}
                   </text>
                   <text x="65" y="19" fill={isFcEffective ? '#c084fc' : '#64748b'} fontSize="8" fontWeight="bold" fontFamily="monospace" textAnchor="middle">
-                    {isFcEffective ? `28V DC | ${i_fc_stack_a}A | ${p_fc_stack_w}W` : isBypassActive ? '0V | DIRECT WATER HEAT' : 'ISOLATED (P2G)'}
+                    {isFcEffective ? `${v_fc_stack}V DC | ${i_fc_stack_a}A | ${p_fc_stack_w}W` : isBypassActive ? '0V | DIRECT WATER HEAT' : 'ISOLATED (P2G)'}
                   </text>
                 </g>
 
@@ -1390,7 +1393,7 @@ export const InteractiveSystemFlowDiagram: React.FC<Props> = ({
                 Eff: {(params.eta_mppt * 100).toFixed(0)}%
               </text>
               <text x="10" y="74" fill="#94a3b8" fontSize="8.5" fontFamily="monospace">
-                Mode: Sync Buck
+                {dcBusSpec.pvStringNominalV}V → {dcBusSpec.busNominalLabel} Buck
               </text>
               <text x="10" y="90" fill="#f59e0b" fontSize="8.5" fontWeight="bold" fontFamily="monospace">
                 Status: {p_pv_w > 0 ? 'TRACKING' : 'IDLE'}
@@ -1419,7 +1422,7 @@ export const InteractiveSystemFlowDiagram: React.FC<Props> = ({
               />
               <line x1="10" y1="20" x2="730" y2="20" stroke="#713f12" strokeWidth="1" strokeDasharray="6 3" />
               <text x="370" y="17" fill="#451a03" fontSize="12" fontWeight="bold" fontFamily="monospace" textAnchor="middle">
-                COMMON {((params.bess_v_nom || 51.2) === 12.8 ? '12 V' : (params.bess_v_nom || 51.2) === 25.6 ? '24 V' : (params.bess_v_nom || 51.2) === 38.4 ? '36 V' : '48 V')} DC BUSBAR ({(48.0 * ((params.bess_v_nom || 51.2) / 51.2)).toFixed(1)} V to {(56.8 * ((params.bess_v_nom || 51.2) / 51.2)).toFixed(1)} V DC)
+                COMMON {dcBusSpec.busNominalLabel} DC BUSBAR ({dcBusSpec.busMinV.toFixed(1)} V to {dcBusSpec.busMaxV.toFixed(1)} V DC)
               </text>
               <text x="370" y="32" fill="#713f12" fontSize="11" fontWeight="bold" fontFamily="monospace" textAnchor="middle">
                 V_BUS: {v_bus.toFixed(2)} V DC | KCL RESIDUAL: {activeStep.kcl_residual_a.toFixed(3)} A
@@ -1498,6 +1501,9 @@ export const InteractiveSystemFlowDiagram: React.FC<Props> = ({
                 Eff: {(params.eta_bess_chg * 100).toFixed(0)}%
               </text>
               <text x="8" y="90" fill="#94a3b8" fontSize="8" fontFamily="monospace">
+                {dcBusSpec.bessVNom}V ↔ {dcBusSpec.busNominalLabel} Bus
+              </text>
+              <text x="8" y="104" fill="#cbd5e1" fontSize="7.5" fontFamily="monospace">
                 Mode: {bessIsCharging ? 'BUCK CHG' : bessIsDischarging ? 'BOOST DIS' : 'STANDBY'}
               </text>
               <rect x="6" y="118" width="93" height="14" rx="2" fill="#064e3b" />
@@ -1691,7 +1697,7 @@ export const InteractiveSystemFlowDiagram: React.FC<Props> = ({
                 STEP-DOWN CC/CV DC-DC
               </text>
               <text x="8" y="32" fill="#cbd5e1" fontSize="8" fontFamily="monospace">
-                48V DC → 20V DC Stack
+                {dcBusSpec.busNominalLabel} DC → {v_elec_stack}V DC Stack
               </text>
               <text x="8" y="45" fill="#06b6d4" fontSize="8" fontWeight="bold" fontFamily="monospace">
                 Eff: {(params.eta_elec_dcdc * 100).toFixed(0)}%
@@ -1892,10 +1898,10 @@ export const InteractiveSystemFlowDiagram: React.FC<Props> = ({
                 BOOST DC-DC
               </text>
               <text x="8" y="31" fill="#cbd5e1" fontSize="8" fontFamily="monospace">
-                {isFcEnabled ? '28V DC → 48V DC' : 'ISOLATED'}
+                {isFcEnabled ? `${v_fc_stack}V DC → ${dcBusSpec.busNominalLabel} DC` : 'ISOLATED'}
               </text>
               <text x="8" y="44" fill={isFcEnabled ? '#a855f7' : '#64748b'} fontSize="8" fontWeight="bold" fontFamily="monospace">
-                {isFcEnabled ? (fcIsActive ? 'BOOSTING 48V' : 'STANDBY') : 'BRANCH 5 OPEN'}
+                {isFcEnabled ? (fcIsActive ? `BOOSTING ${dcBusSpec.busNominalLabel}` : 'STANDBY') : 'BRANCH 5 OPEN'}
               </text>
             </g>
 

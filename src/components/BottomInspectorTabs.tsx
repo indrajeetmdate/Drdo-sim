@@ -7,11 +7,13 @@ import {
   ImportedLoadProfile,
 } from '../types/microgrid';
 import { generateSwitchgearAndBom } from '../simulation/switchgearSizer';
+import { getDcBusSpec } from '../simulation/simulationEngine';
 import { InteractiveSystemFlowDiagram } from './InteractiveSystemFlowDiagram';
 import { CsvLoadProfileImporter } from './CsvLoadProfileImporter';
 import {
   Cpu,
   Download,
+  IndianRupee,
   Layers,
   LineChart,
   Search,
@@ -48,8 +50,9 @@ export const BottomInspectorTabs: React.FC<Props> = ({
   onSelectImportedProfile,
   fullPage = false,
 }) => {
-  const [activeTab, setActiveTab] = useState<'table' | 'csv' | 'bom' | 'diagram' | 'benchmark'>('table');
+  const [activeTab, setActiveTab] = useState<'table' | 'csv' | 'bom' | 'cost' | 'diagram' | 'benchmark'>('table');
   const [diagramSubView, setDiagramSubView] = useState<'interactive' | 'schematic'>('interactive');
+  const [inrCosts, setInrCosts] = useState<Record<string, string>>({});
 
   // Tab A: Table search & pagination state
   const [tableSearch, setTableSearch] = useState('');
@@ -86,6 +89,90 @@ export const BottomInspectorTabs: React.FC<Props> = ({
     if (!summary) return null;
     return generateSwitchgearAndBom(params, summary);
   }, [params, summary]);
+
+  // Unified flat list of all products (equipment + switchgear/cabling) for INR cost estimation
+  const costEstimationItems = useMemo(() => {
+    if (!switchgearAndBom) return [];
+    const items: Array<{
+      key: string;
+      sno: number;
+      category: string;
+      name: string;
+      specs: string;
+      qty: number;
+      unit: string;
+    }> = [];
+
+    switchgearAndBom.equipmentBom.forEach((eq, idx) => {
+      items.push({
+        key: `eq-${idx}-${eq.item}`,
+        sno: items.length + 1,
+        category: eq.subsystem,
+        name: eq.item,
+        specs: eq.specs,
+        qty: eq.qty,
+        unit: eq.unit,
+      });
+    });
+
+    switchgearAndBom.switchgear.forEach((sw, idx) => {
+      items.push({
+        key: `sw-${idx}-${sw.branchName}`,
+        sno: items.length + 1,
+        category: 'DC Switchgear & Cabling',
+        name: `${sw.branchName} Protection & Cable`,
+        specs: `${sw.recommendedMcbRating_A}A DC MCB, ${sw.recommendedFuseType}, ${sw.recommendedCableSize_mm2} mm² (${sw.recommendedAwg}) Copper`,
+        qty: 1,
+        unit: 'set',
+      });
+    });
+
+    return items;
+  }, [switchgearAndBom]);
+
+  const totalEnteredInr = useMemo(() => {
+    return costEstimationItems.reduce((sum, item) => {
+      const val = parseFloat(inrCosts[item.key] || '');
+      return sum + (isNaN(val) ? 0 : val * item.qty);
+    }, 0);
+  }, [costEstimationItems, inrCosts]);
+
+  // CSV Export for Cost Estimation (INR) with empty Cost (INR) column by default
+  const handleExportCostCsv = () => {
+    if (costEstimationItems.length === 0) return;
+    const csvEscape = (val: string | number) => {
+      const s = String(val ?? '');
+      if (/[",\n\r]/.test(s)) {
+        return `"${s.replace(/"/g, '""')}"`;
+      }
+      return s;
+    };
+
+    const headers = ['S.No', 'Category', 'Component / Product', 'Specifications', 'Qty', 'Unit', 'Cost (INR)'];
+    const rows = costEstimationItems.map((item) => [
+      item.sno,
+      csvEscape(item.category),
+      csvEscape(item.name),
+      csvEscape(item.specs),
+      item.qty,
+      csvEscape(item.unit),
+      csvEscape(inrCosts[item.key] ?? ''),
+    ]);
+
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute(
+      'download',
+      `Microgrid_Cost_Estimation_INR_${new Date().toISOString().slice(0, 10)}.csv`
+    );
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
   // CSV Export Generator
   const handleExportCsv = () => {
@@ -237,6 +324,18 @@ export const BottomInspectorTabs: React.FC<Props> = ({
           </button>
 
           <button
+            onClick={() => setActiveTab('cost')}
+            className={`flex items-center gap-1.5 px-3 py-1 rounded text-xs transition flex-shrink-0 ${
+              activeTab === 'cost'
+                ? 'bg-emerald-600/30 text-emerald-300 font-bold border border-emerald-500/50'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+            }`}
+          >
+            <IndianRupee className="w-3.5 h-3.5 text-amber-400" />
+            <span>Cost Estimation (INR)</span>
+          </button>
+
+          <button
             onClick={() => setActiveTab('benchmark')}
             className={`flex items-center gap-1.5 px-3 py-1 rounded text-xs transition flex-shrink-0 ${
               activeTab === 'benchmark'
@@ -258,6 +357,16 @@ export const BottomInspectorTabs: React.FC<Props> = ({
             >
               <Download className="w-3.5 h-3.5" />
               <span>Download Simulation Log CSV</span>
+            </button>
+          )}
+          {(activeTab === 'cost' || activeTab === 'bom') && (
+            <button
+              type="button"
+              onClick={handleExportCostCsv}
+              className="flex items-center gap-1.5 bg-emerald-800/60 hover:bg-emerald-700/70 text-emerald-100 px-2.5 py-1 rounded border border-emerald-500/50 transition text-xs font-semibold"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export Cost List CSV (INR)</span>
             </button>
           )}
         </div>
@@ -563,6 +672,108 @@ export const BottomInspectorTabs: React.FC<Props> = ({
           </div>
         )}
 
+        {/* TAB C2: SIMPLE COST ESTIMATION LIST (INR) */}
+        {activeTab === 'cost' && switchgearAndBom && (
+          <div className="space-y-3">
+            <div className="bg-[#101726] px-3 py-2.5 border border-slate-800 rounded flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <IndianRupee className="w-4 h-4 text-amber-400" />
+                <div>
+                  <span className="font-bold text-slate-200 block text-xs">
+                    Component Cost Estimation Sheet ({costEstimationItems.length} Products)
+                  </span>
+                  <span className="text-[10px] text-slate-400">
+                    Leave Cost (INR) blank to fill in Excel/Sheets, or enter unit prices here before exporting CSV.
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {totalEnteredInr > 0 && (
+                  <span className="px-2.5 py-1 rounded bg-emerald-950/60 border border-emerald-600/50 text-emerald-300 font-bold text-xs">
+                    Total: ₹{totalEnteredInr.toLocaleString('en-IN')}
+                  </span>
+                )}
+                {Object.keys(inrCosts).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setInrCosts({})}
+                    className="px-2.5 py-1 rounded bg-[#131d31] hover:bg-slate-800 text-slate-300 border border-slate-700 text-[11px] transition"
+                  >
+                    Clear INR
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleExportCostCsv}
+                  className="flex items-center gap-1.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold px-3 py-1.5 rounded shadow transition text-xs"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Export CSV (Cost in INR)</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="border border-slate-800 rounded overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-[11px] border-collapse">
+                  <thead>
+                    <tr className="bg-[#141d2f] text-slate-400 border-b border-slate-800">
+                      <th className="p-2 border-r border-slate-800 w-10 text-center">S.No</th>
+                      <th className="p-2 border-r border-slate-800">Category</th>
+                      <th className="p-2 border-r border-slate-800">Component / Product</th>
+                      <th className="p-2 border-r border-slate-800">Specifications</th>
+                      <th className="p-2 border-r border-slate-800 text-right">Qty</th>
+                      <th className="p-2 border-r border-slate-800">Unit</th>
+                      <th className="p-2 text-right text-amber-300 min-w-[130px]">Cost (INR)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/60 text-slate-300">
+                    {costEstimationItems.map((item) => (
+                      <tr key={item.key} className="hover:bg-slate-800/20">
+                        <td className="p-2 border-r border-slate-800 text-center text-slate-500 font-mono">
+                          {item.sno}
+                        </td>
+                        <td className="p-2 border-r border-slate-800 text-slate-400 text-[10px] whitespace-nowrap">
+                          {item.category}
+                        </td>
+                        <td className="p-2 border-r border-slate-800 font-bold text-slate-200">
+                          {item.name}
+                        </td>
+                        <td className="p-2 border-r border-slate-800 text-slate-400 text-[10px]">
+                          {item.specs}
+                        </td>
+                        <td className="p-2 border-r border-slate-800 text-right font-mono">
+                          {item.qty}
+                        </td>
+                        <td className="p-2 border-r border-slate-800 text-slate-400">
+                          {item.unit}
+                        </td>
+                        <td className="p-1.5 text-right">
+                          <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            placeholder=""
+                            aria-label={`Cost in INR for ${item.name}`}
+                            value={inrCosts[item.key] ?? ''}
+                            onChange={(e) =>
+                              setInrCosts((prev) => ({
+                                ...prev,
+                                [item.key]: e.target.value,
+                              }))
+                            }
+                            className="w-28 bg-[#0b1220] border border-slate-700 focus:border-amber-400 rounded px-2 py-1 text-right font-mono text-amber-300 focus:outline-none"
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* TAB D: SYSTEM SINGLE-LINE DIAGRAM & INTERACTIVE FLOW */}
         {activeTab === 'diagram' && (
           <div className="flex flex-col gap-2 h-full">
@@ -629,37 +840,39 @@ export const BottomInspectorTabs: React.FC<Props> = ({
                       Architecture Branch Map
                     </h4>
                     <p className="text-[11px] text-slate-400 leading-relaxed mb-3">
-                      Common 48 V DC Bus topology with 5 primary branches governed by central DAQ supervisory logic.
+                      Common {getDcBusSpec(params.bess_v_nom).busNominalLabel} DC Bus topology with 5 primary branches governed by central DAQ supervisory logic.
                     </p>
                     <div className="space-y-1.5 text-[11px]">
                       <div className="p-1.5 rounded bg-[#131d31] border border-amber-500/30">
                         <strong className="text-amber-400">Branch 1: Solar PV & MPPT</strong>
                         <div className="text-slate-400 text-[10px]">
-                          {params.pv_peak_kw} kWp array → 2P DC Isolator → DC MCB → MPPT
+                          {params.pv_peak_kw} kWp ({getDcBusSpec(params.bess_v_nom).pvStringNominalV}V) → DC MCB → MPPT → {getDcBusSpec(params.bess_v_nom).busNominalLabel} Bus
                         </div>
                       </div>
                       <div className="p-1.5 rounded bg-[#131d31] border border-rose-500/30">
                         <strong className="text-rose-400">Branch 2: Programmable DC Load</strong>
                         <div className="text-slate-400 text-[10px]">
-                          48V DC Bus → DC MCB → Electronic Load & Community Feed
+                          {getDcBusSpec(params.bess_v_nom).busNominalLabel} DC Bus → DC MCB → Electronic Load & Community Feed
                         </div>
                       </div>
                       <div className="p-1.5 rounded bg-[#131d31] border border-emerald-500/30">
-                        <strong className="text-emerald-400">Branch 3: 16S LiFePO4 BESS</strong>
+                        <strong className="text-emerald-400">
+                          Branch 3: {getDcBusSpec(params.bess_v_nom).seriesCells}S LiFePO4 BESS ({getDcBusSpec(params.bess_v_nom).bessVNom}V)
+                        </strong>
                         <div className="text-slate-400 text-[10px]">
-                          {params.bess_cap_kwh} kWh Battery + BMS ↔ BiDir DC-DC ↔ 48V Bus
+                          {params.bess_cap_kwh} kWh Battery + BMS ↔ BiDir DC-DC ↔ {getDcBusSpec(params.bess_v_nom).busNominalLabel} Bus
                         </div>
                       </div>
                       <div className="p-1.5 rounded bg-[#131d31] border border-cyan-500/30">
                         <strong className="text-cyan-400">Branch 4: PEM Electrolyzer (H₂)</strong>
                         <div className="text-slate-400 text-[10px]">
-                          {params.elec_rated_kw} kW Stack ← CC/CV Step-Down DC-DC ← 48V Bus
+                          {params.elec_rated_kw} kW ({getDcBusSpec(params.bess_v_nom).elecStackV}V Stack) ← CC/CV Step-Down DC-DC ← {getDcBusSpec(params.bess_v_nom).busNominalLabel} Bus
                         </div>
                       </div>
                       <div className="p-1.5 rounded bg-[#131d31] border border-purple-500/30">
                         <strong className="text-purple-400">Branch 5: PEM Fuel Cell (Re-Elec)</strong>
                         <div className="text-slate-400 text-[10px]">
-                          {params.fc_rated_kw} kW Stack → Boost Step-Up DC-DC → 48V Bus
+                          {params.fc_rated_kw} kW ({getDcBusSpec(params.bess_v_nom).fcStackV}V Stack) → Boost Step-Up DC-DC → {getDcBusSpec(params.bess_v_nom).busNominalLabel} Bus
                         </div>
                       </div>
                     </div>

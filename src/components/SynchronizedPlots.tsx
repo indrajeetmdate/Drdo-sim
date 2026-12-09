@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useState, useMemo } from 'react';
 import { TimeSeriesOutputStep, SystemParameters } from '../types/microgrid';
+import { getDcBusSpec } from '../simulation/simulationEngine';
 import { inferDtHoursFromSteps } from '../simulation/simulationEngine';
 import {
   Calendar,
@@ -734,7 +735,9 @@ export const SynchronizedPlots: React.FC<Props> = ({ data, params, onHoverStep }
         {/* PLOT 4: DC Bus Voltage & Branch Currents */}
         <div className="flex-1 flex flex-col relative min-h-[110px]">
           <div className="absolute top-1 left-14 z-10 flex items-center gap-2 text-[10px] font-mono text-slate-400 bg-[#080d17]/80 px-2 py-0.5 rounded border border-slate-800 backdrop-blur-sm">
-            <span className="font-bold text-slate-200">Track 4: 48V Bus Voltage & Branch Current Limits</span>
+            <span className="font-bold text-slate-200">
+              Track 4: {getDcBusSpec(params.bess_v_nom).busNominalLabel} Bus Voltage &amp; Branch Current Limits
+            </span>
             <span className="text-yellow-400">― V_bus (V)</span>
             <span className="text-amber-400/80">· I_pv (A)</span>
             <span className="text-rose-400/80">· I_load (A)</span>

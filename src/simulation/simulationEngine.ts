@@ -91,6 +91,62 @@ export function calculateLoadedBusVoltage(
   return v_oc; // fallback
 }
 
+export interface DcBusSpec {
+  bessVNom: number;
+  seriesCells: number;
+  busNominalV: number;
+  busNominalLabel: string;
+  busMinV: number;
+  busMaxV: number;
+  pvStringNominalV: number;
+  elecStackV: number;
+  fcStackV: number;
+}
+
+/**
+ * Derive DC Bus & DC-DC Converter nominal operating voltages from selected LiFePO4 pack voltage.
+ * Supports 12.8V (4S -> 12V Bus), 25.6V (8S -> 24V Bus), 38.4V (12S -> 36V Bus), 51.2V (16S -> 48V Bus).
+ */
+export function getDcBusSpec(bessVNomInput?: number): DcBusSpec {
+  const bessVNom = bessVNomInput && bessVNomInput > 0 ? bessVNomInput : 51.2;
+  const seriesCells = Math.round(bessVNom / 3.2);
+  const scale = bessVNom / 51.2;
+
+  let busNominalV = 48;
+  let pvStringNominalV = 96;
+  let elecStackV = 20;
+  let fcStackV = 28;
+
+  if (Math.abs(bessVNom - 12.8) < 0.5) {
+    busNominalV = 12;
+    pvStringNominalV = 36;
+    elecStackV = 10;
+    fcStackV = 10;
+  } else if (Math.abs(bessVNom - 25.6) < 0.5) {
+    busNominalV = 24;
+    pvStringNominalV = 48;
+    elecStackV = 15;
+    fcStackV = 16;
+  } else if (Math.abs(bessVNom - 38.4) < 0.5) {
+    busNominalV = 36;
+    pvStringNominalV = 72;
+    elecStackV = 18;
+    fcStackV = 22;
+  }
+
+  return {
+    bessVNom,
+    seriesCells,
+    busNominalV,
+    busNominalLabel: `${busNominalV}V`,
+    busMinV: Math.round(48.0 * scale * 10) / 10,
+    busMaxV: Math.round(56.8 * scale * 10) / 10,
+    pvStringNominalV,
+    elecStackV,
+    fcStackV,
+  };
+}
+
 /**
  * Hydrogen Gas Pressure Calculation via Compressibility-Corrected Real Gas Law
  * P_tank_bar = Z(P, T) * (n * R * T) / V_tank

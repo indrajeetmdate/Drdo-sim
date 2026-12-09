@@ -38,7 +38,7 @@ export const KpiAuditRibbon: React.FC<Props> = ({ summary, isRunning }) => {
             <span className="text-[10px] text-slate-400">kWh</span>
           </div>
           <div className="text-[10px] text-slate-500 truncate">
-            Peak: {summary.i_pv_peak_a.toFixed(1)} A @ 48V
+            Peak: {summary.i_pv_peak_a.toFixed(1)} A @ {summary.v_bus_avg_v.toFixed(1)}V
           </div>
         </div>
 
